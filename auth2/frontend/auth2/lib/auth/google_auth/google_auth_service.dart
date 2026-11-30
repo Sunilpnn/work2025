@@ -1,15 +1,29 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import 'google_auth_api_client.dart';
 import 'google_auth_config.dart';
 import 'google_auth_model.dart';
 
 class GoogleAuthService {
-  static final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  GoogleAuthService({GoogleAuthApiClient? apiClient})
+      : _apiClient = apiClient ?? GoogleAuthApiClient();
 
+  // Google Sign-In singleton.
+  static final GoogleSignIn _googleSignIn =
+      GoogleSignIn.instance;
+
+  // Shared initialization Future.
+  // Prevents multiple initialization calls.
   static Future<void>? _initialization;
 
-  // Initialize Google Sign-In only once.
+  final GoogleAuthApiClient _apiClient;
+
+  // --------------------------------------------------
+  // 1. INITIALIZE GOOGLE SIGN-IN
+  // --------------------------------------------------
+
   Future<void> initialize() async {
     _initialization ??= _initializeGoogle();
 
@@ -17,17 +31,21 @@ class GoogleAuthService {
       await _initialization;
     } catch (e) {
       _initialization = null;
+
       debugPrint('Google initialization failed: $e');
+
       rethrow;
     }
   }
 
   Future<void> _initializeGoogle() async {
     if (kIsWeb) {
+      // Flutter Web initialization.
       await _googleSignIn.initialize(
         clientId: GoogleAuthConfig.webClientId,
       );
     } else {
+      // Android / Native initialization.
       await _googleSignIn.initialize(
         serverClientId: GoogleAuthConfig.serverClientId,
       );
@@ -36,19 +54,28 @@ class GoogleAuthService {
     debugPrint('Google Sign-In initialized successfully');
   }
 
-  // Authentication events.
-  Stream<GoogleSignInAuthenticationEvent> get authenticationEvents {
+  // --------------------------------------------------
+  // 2. AUTHENTICATION EVENTS
+  // --------------------------------------------------
+
+  Stream<GoogleSignInAuthenticationEvent>
+      get authenticationEvents {
     return _googleSignIn.authenticationEvents;
   }
 
-  // Convert Google account to application model.
-  GoogleAuthModel accountToModel(GoogleSignInAccount account) {
+  // --------------------------------------------------
+  // 3. CONVERT GOOGLE ACCOUNT TO APPLICATION MODEL
+  // --------------------------------------------------
+
+  GoogleAuthModel accountToModel(
+    GoogleSignInAccount account,
+  ) {
     final authentication = account.authentication;
 
     final String? idToken = authentication.idToken;
 
-    if (idToken == null) {
-      throw Exception('Google ID Token is null');
+    if (idToken == null || idToken.isEmpty) {
+      throw Exception('Google ID Token is null or empty');
     }
 
     return GoogleAuthModel(
@@ -60,39 +87,95 @@ class GoogleAuthService {
     );
   }
 
-  // Android / Native Sign-In.
+  // --------------------------------------------------
+  // 4. SYNCHRONIZE GOOGLE ACCOUNT WITH SPRING BOOT
+  // --------------------------------------------------
+
+  Future<void> syncAccountWithBackend(
+    GoogleSignInAccount account,
+  ) async {
+    try {
+      final GoogleAuthModel user = accountToModel(account);
+
+      final String idToken = user.idToken!;
+
+      debugPrint(
+        'Sending Google authentication to backend...',
+      );
+
+      final response =
+          await _apiClient.sendGoogleIdToken(idToken);
+
+      debugPrint(
+        'Backend authentication response: '
+        '${response.statusCode}',
+      );
+
+    } on DioException catch (e) {
+      debugPrint(
+        'Backend API error: '
+        'Status: ${e.response?.statusCode}, '
+        'Message: ${e.message}',
+      );
+
+    } catch (e) {
+      debugPrint('Backend synchronization error: $e');
+    }
+  }
+
+  // --------------------------------------------------
+  // 5. GOOGLE SIGN-IN (ANDROID / NATIVE)
+  // --------------------------------------------------
+
   Future<GoogleAuthModel?> signIn() async {
     try {
       await initialize();
 
       if (!_googleSignIn.supportsAuthenticate()) {
         throw UnsupportedError(
-          'Custom authenticate is not supported on Web. '
+          'Google authenticate is not supported on Web. '
           'Use the Google Sign-In button instead.',
         );
       }
 
-      final account = await _googleSignIn.authenticate();
+      // Authenticate with Google.
+      final GoogleSignInAccount account =
+          await _googleSignIn.authenticate();
 
-      final user = accountToModel(account);
+      // Convert account to application model.
+      final GoogleAuthModel user =
+          accountToModel(account);
 
       debugPrint('Google Login Successful');
       debugPrint('Name: ${user.name}');
       debugPrint('Email: ${user.email}');
 
+      // Synchronize with Spring Boot.
+      await syncAccountWithBackend(account);
+
       return user;
+
     } catch (e) {
       debugPrint('Google Login Error: $e');
       return null;
     }
   }
 
-  // Sign Out.
+  // --------------------------------------------------
+  // 6. SIGN OUT
+  // --------------------------------------------------
+
   Future<void> signOut() async {
-    await initialize();
+    try {
+      await initialize();
 
-    await _googleSignIn.signOut();
+      await _googleSignIn.signOut();
 
-    debugPrint('Google Sign-Out Successful');
+      debugPrint('Google Sign-Out Successful');
+
+    } catch (e) {
+      debugPrint('Google Sign-Out Error: $e');
+      rethrow;
+    }
   }
 }

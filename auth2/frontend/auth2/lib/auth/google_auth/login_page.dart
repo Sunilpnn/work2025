@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_web/web_only.dart' as web;
 
-import '../../auth/google_auth/google_auth_service.dart';
 import '../../auth/google_auth/google_auth_model.dart';
+import '../../auth/google_auth/google_auth_service.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -18,10 +18,10 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final GoogleAuthService googleAuth = GoogleAuthService();
 
-  StreamSubscription<GoogleSignInAuthenticationEvent>?
-      _authSubscription;
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _authSubscription;
 
   bool isLoading = false;
+  bool isSyncingBackend = false;
   bool isInitialized = false;
   String? errorMessage;
 
@@ -35,18 +35,17 @@ class _LoginPageState extends State<LoginPage> {
     try {
       await googleAuth.initialize();
 
-      if (kIsWeb) {
-        _authSubscription =
-            googleAuth.authenticationEvents.listen(
+      if (kIsWeb && _authSubscription == null) {
+        _authSubscription = googleAuth.authenticationEvents.listen(
           (event) async {
             if (event is GoogleSignInAuthenticationEventSignIn) {
-              if (isLoading) return;
+              if (isSyncingBackend) return;
+
+              FocusManager.instance.primaryFocus?.unfocus();
 
               try {
-                final user =
-                    googleAuth.accountToModel(event.user);
-
-                await handleLogin(user);
+                final user = googleAuth.accountToModel(event.user);
+                await handleLogin(user, account: event.user);
               } catch (e) {
                 debugPrint('Google user error: $e');
               }
@@ -80,13 +79,14 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> loginWithGoogle() async {
     if (isLoading) return;
 
+    FocusManager.instance.primaryFocus?.unfocus();
+
     setState(() {
       isLoading = true;
     });
 
     try {
-      final GoogleAuthModel? user =
-          await googleAuth.signIn();
+      final GoogleAuthModel? user = await googleAuth.signIn();
 
       if (user != null) {
         await handleLogin(user);
@@ -102,27 +102,50 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  Future<void> handleLogin(GoogleAuthModel user) async {
-    debugPrint('Google Login Successful');
-    debugPrint('Name: ${user.name}');
-    debugPrint('Email: ${user.email}');
-    debugPrint('Google ID: ${user.id}');
+  Future<void> handleLogin(
+    GoogleAuthModel user, {
+    GoogleSignInAccount? account,
+  }) async {
+    if (isSyncingBackend) return;
 
-    // Send user.idToken to Spring Boot backend.
-    // Do not print production ID tokens in logs.
+    if (mounted) {
+      setState(() {
+        isSyncingBackend = true;
+      });
+    }
 
-    if (!mounted) return;
+    try {
+      debugPrint('Google Login Successful');
+      debugPrint('Name: ${user.name}');
+      debugPrint('Email: ${user.email}');
+      debugPrint('Google ID: ${user.id}');
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Welcome ${user.name}'),
-      ),
-    );
+      if (account != null) {
+        await googleAuth.syncAccountWithBackend(account);
+      } else {
+        debugPrint('No GoogleSignInAccount passed to backend sync');
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Welcome ${user.name}'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSyncingBackend = false;
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _authSubscription = null;
     super.dispose();
   }
 
@@ -146,19 +169,30 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ],
               )
-            : !isInitialized || isLoading
+            : !isInitialized
                 ? const CircularProgressIndicator()
                 : kIsWeb
-                    ? SizedBox(
-                        width: 280,
-                        height: 50,
-                        child: web.renderButton(),
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 280,
+                            height: 50,
+                            child: web.renderButton(),
+                          ),
+                          if (isSyncingBackend) ...[
+                            const SizedBox(height: 16),
+                            const CircularProgressIndicator(),
+                          ],
+                        ],
                       )
-                    : ElevatedButton.icon(
-                        onPressed: loginWithGoogle,
-                        icon: const Icon(Icons.login),
-                        label: const Text('Sign in with Google'),
-                      ),
+                    : isLoading || isSyncingBackend
+                        ? const CircularProgressIndicator()
+                        : ElevatedButton.icon(
+                            onPressed: loginWithGoogle,
+                            icon: const Icon(Icons.login),
+                            label: const Text('Sign in with Google'),
+                          ),
       ),
     );
   }
