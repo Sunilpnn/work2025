@@ -1,21 +1,19 @@
-import 'package:dio/dio.dart';
+import 'package:built_value/json_object.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../services/auth_session_service.dart';
 import 'google_auth_api_client.dart';
 import 'google_auth_config.dart';
 import 'google_auth_model.dart';
 
 class GoogleAuthService {
-  GoogleAuthService({GoogleAuthApiClient? apiClient})
-      : _apiClient = apiClient ?? GoogleAuthApiClient();
+  GoogleAuthService({
+    GoogleAuthApiClient? apiClient,
+    String baseUrl = 'http://localhost:8080',
+  }) : _apiClient = apiClient ?? GoogleAuthApiClient(baseUrl: baseUrl);
 
-  // Google Sign-In singleton.
-  static final GoogleSignIn _googleSignIn =
-      GoogleSignIn.instance;
-
-  // Shared initialization Future.
-  // Prevents multiple initialization calls.
+  static final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   static Future<void>? _initialization;
 
   final GoogleAuthApiClient _apiClient;
@@ -31,21 +29,17 @@ class GoogleAuthService {
       await _initialization;
     } catch (e) {
       _initialization = null;
-
       debugPrint('Google initialization failed: $e');
-
       rethrow;
     }
   }
 
   Future<void> _initializeGoogle() async {
     if (kIsWeb) {
-      // Flutter Web initialization.
       await _googleSignIn.initialize(
         clientId: GoogleAuthConfig.webClientId,
       );
     } else {
-      // Android / Native initialization.
       await _googleSignIn.initialize(
         serverClientId: GoogleAuthConfig.serverClientId,
       );
@@ -58,8 +52,7 @@ class GoogleAuthService {
   // 2. AUTHENTICATION EVENTS
   // --------------------------------------------------
 
-  Stream<GoogleSignInAuthenticationEvent>
-      get authenticationEvents {
+  Stream<GoogleSignInAuthenticationEvent> get authenticationEvents {
     return _googleSignIn.authenticationEvents;
   }
 
@@ -68,58 +61,111 @@ class GoogleAuthService {
   // --------------------------------------------------
 
   GoogleAuthModel accountToModel(
-    GoogleSignInAccount account,
-  ) {
-    final authentication = account.authentication;
-
-    final String? idToken = authentication.idToken;
-
-    if (idToken == null || idToken.isEmpty) {
-      throw Exception('Google ID Token is null or empty');
-    }
+    GoogleSignInAccount account, {
+    String? overrideIdToken,
+  }) {
+    final String? token = (overrideIdToken != null && overrideIdToken.isNotEmpty)
+        ? overrideIdToken
+        : account.authentication.idToken;
 
     return GoogleAuthModel(
       id: account.id,
       email: account.email,
       name: account.displayName ?? '',
       photoUrl: account.photoUrl,
-      idToken: idToken,
+      idToken: token,
     );
   }
 
   // --------------------------------------------------
-  // 4. SYNCHRONIZE GOOGLE ACCOUNT WITH SPRING BOOT
+  // 4. SYNCHRONIZE GOOGLE ACCOUNT / ID TOKEN WITH SPRING BOOT
   // --------------------------------------------------
 
   Future<void> syncAccountWithBackend(
-    GoogleSignInAccount account,
-  ) async {
+    GoogleSignInAccount account, {
+    String? idToken,
+  }) async {
+    final GoogleAuthModel user = accountToModel(
+      account,
+      overrideIdToken: idToken,
+    );
+    final String? tokenToSend = user.idToken;
+
+    if (tokenToSend == null || tokenToSend.isEmpty) {
+      throw Exception('Google ID Token is null or empty');
+    }
+
+    await syncIdToken(tokenToSend);
+  }
+
+  Future<void> syncIdToken(String idToken) async {
     try {
-      final GoogleAuthModel user = accountToModel(account);
+      if (idToken.isEmpty) {
+        throw Exception('Google ID Token is empty');
+      }
 
-      final String idToken = user.idToken!;
+      debugPrint('Sending Google authentication to backend...');
 
-      debugPrint(
-        'Sending Google authentication to backend...',
-      );
+      final response = await _apiClient.sendGoogleIdToken(idToken);
+      final int? statusCode = response.statusCode;
 
-      final response =
-          await _apiClient.sendGoogleIdToken(idToken);
+      if (statusCode == null || statusCode < 200 || statusCode >= 300) {
+        throw Exception('Backend authentication failed: $statusCode');
+      }
 
-      debugPrint(
-        'Backend authentication response: '
-        '${response.statusCode}',
-      );
+      final Object? rawData = response.data;
+      final JsonObject? responseData =
+          rawData is JsonObject ? rawData : null;
 
-    } on DioException catch (e) {
-      debugPrint(
-        'Backend API error: '
-        'Status: ${e.response?.statusCode}, '
-        'Message: ${e.message}',
-      );
+      if (responseData == null || !responseData.isMap) {
+        throw Exception('Invalid backend response');
+      }
 
+      final Map<dynamic, dynamic> json = responseData.asMap;
+      final Object? rawToken = json['token'];
+      final JsonObject? tokenValue =
+          rawToken is JsonObject ? rawToken : null;
+
+      if (tokenValue == null || !tokenValue.isString) {
+        throw Exception('Backend JWT not found');
+      }
+
+      final String backendToken = tokenValue.asString;
+
+      if (backendToken.isEmpty) {
+        throw Exception('Backend JWT is empty');
+      }
+
+      final JsonObject? tokenTypeObj = json['tokenType'] is JsonObject
+          ? json['tokenType'] as JsonObject
+          : null;
+      final JsonObject? userIdObj =
+          json['userId'] is JsonObject ? json['userId'] as JsonObject : null;
+      final JsonObject? emailObj =
+          json['email'] is JsonObject ? json['email'] as JsonObject : null;
+      final JsonObject? nameObj =
+          json['name'] is JsonObject ? json['name'] as JsonObject : null;
+      final JsonObject? pictureObj = json['picture'] is JsonObject
+          ? json['picture'] as JsonObject
+          : null;
+
+      final Map<String, dynamic> sessionData = <String, dynamic>{
+        'token': backendToken,
+        'tokenType': tokenTypeObj?.asString ?? 'Bearer',
+        'userId': userIdObj?.asNum,
+        'email': emailObj?.asString,
+        'name': nameObj?.asString,
+        'picture': pictureObj?.asString,
+      };
+
+      await AuthSessionService.instance.saveSession(sessionData);
+
+      debugPrint('Backend authentication successful');
+      debugPrint('Backend JWT received: YES');
+      debugPrint('Backend JWT saved successfully');
     } catch (e) {
-      debugPrint('Backend synchronization error: $e');
+      debugPrint('Backend synchronization failed: $e');
+      rethrow;
     }
   }
 
@@ -138,23 +184,16 @@ class GoogleAuthService {
         );
       }
 
-      // Authenticate with Google.
-      final GoogleSignInAccount account =
-          await _googleSignIn.authenticate();
-
-      // Convert account to application model.
-      final GoogleAuthModel user =
-          accountToModel(account);
+      final GoogleSignInAccount account = await _googleSignIn.authenticate();
+      final GoogleAuthModel user = accountToModel(account);
 
       debugPrint('Google Login Successful');
       debugPrint('Name: ${user.name}');
       debugPrint('Email: ${user.email}');
 
-      // Synchronize with Spring Boot.
       await syncAccountWithBackend(account);
 
       return user;
-
     } catch (e) {
       debugPrint('Google Login Error: $e');
       return null;
@@ -168,11 +207,8 @@ class GoogleAuthService {
   Future<void> signOut() async {
     try {
       await initialize();
-
       await _googleSignIn.signOut();
-
       debugPrint('Google Sign-Out Successful');
-
     } catch (e) {
       debugPrint('Google Sign-Out Error: $e');
       rethrow;

@@ -7,8 +7,8 @@ void main() {
   final instance = Openapi().getGoogleAuthControllerApi();
 
   group(GoogleAuthControllerApi, () {
-    //Future<JsonObject> authenticateWithGoogle(BuiltMap<String, String> requestBody) async
-    test('test authenticateWithGoogle', () async {
+    //Future<JsonObject> googleLogin({ GoogleLoginRequest googleLoginRequest }) async
+    test('test googleLogin', () async {
       // TODO
     });
 

@@ -1,11 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
 
 class AuthSessionService {
-  AuthSessionService._({http.Client? client})
-      : _client = client ?? http.Client();
+  AuthSessionService._();
 
   static final AuthSessionService instance =
       AuthSessionService._();
@@ -16,61 +15,35 @@ class AuthSessionService {
   final FlutterSecureStorage _storage =
       const FlutterSecureStorage();
 
-  final http.Client _client;
+  // Save backend JWT and user information.
+  Future<void> saveSession(
+    Map<String, dynamic> data,
+  ) async {
+    final String? token = data['token'] as String?;
 
-  Future<bool> exchangeGoogleIdToken(String idToken) async {
-    try {
-      final Uri uri = Uri.parse(
-        'http://localhost:8080/api/auth/google',
-      );
-
-      final response = await _client.post(
-        uri,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'idToken': idToken,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data =
-            jsonDecode(response.body);
-
-        await _storage.write(
-          key: _userProfileKey,
-          value: jsonEncode(data),
-        );
-
-        final String? appToken =
-            data['accessToken'] as String?;
-
-        if (appToken != null && appToken.isNotEmpty) {
-          await _storage.write(
-            key: _accessTokenKey,
-            value: appToken,
-          );
-        }
-
-        return true;
-      }
-
-      debugPrint(
-        'Backend authentication failed: ${response.statusCode}',
-      );
-
-      return false;
-    } catch (e) {
-      debugPrint('Session error: $e');
-      return false;
+    if (token == null || token.isEmpty) {
+      throw Exception('Backend JWT not found in response');
     }
+
+    await _storage.write(
+      key: _accessTokenKey,
+      value: token,
+    );
+
+    await _storage.write(
+      key: _userProfileKey,
+      value: jsonEncode(data),
+    );
+
+    debugPrint('Backend JWT saved successfully');
   }
 
+  // Retrieve backend JWT.
   Future<String?> getAccessToken() async {
     return _storage.read(key: _accessTokenKey);
   }
 
+  // Retrieve user profile.
   Future<Map<String, dynamic>?> getSavedUserProfile() async {
     final String? raw =
         await _storage.read(key: _userProfileKey);
@@ -82,8 +55,11 @@ class AuthSessionService {
     return jsonDecode(raw) as Map<String, dynamic>;
   }
 
+  // Clear session.
   Future<void> clearSession() async {
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _userProfileKey);
+
+    debugPrint('Session cleared');
   }
 }

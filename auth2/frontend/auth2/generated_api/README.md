@@ -48,13 +48,13 @@ import 'package:openapi/openapi.dart';
 
 
 final api = Openapi().getGoogleAuthControllerApi();
-final BuiltMap<String, String> requestBody = ; // BuiltMap<String, String> | 
+final GoogleLoginRequest googleLoginRequest = ; // GoogleLoginRequest | 
 
 try {
-    final response = await api.authenticateWithGoogle(requestBody);
+    final response = await api.googleLogin(googleLoginRequest);
     print(response);
 } on DioException catch (e) {
-    print("Exception when calling GoogleAuthControllerApi->authenticateWithGoogle: $e\n");
+    print("Exception when calling GoogleAuthControllerApi->googleLogin: $e\n");
 }
 
 ```
@@ -65,14 +65,12 @@ All URIs are relative to *http://localhost:8080*
 
 Class | Method | HTTP request | Description
 ------------ | ------------- | ------------- | -------------
-[*GoogleAuthControllerApi*](doc/GoogleAuthControllerApi.md) | [**authenticateWithGoogle**](doc/GoogleAuthControllerApi.md#authenticatewithgoogle) | **POST** /api/auth/google | 
-[*ProfileControllerApi*](doc/ProfileControllerApi.md) | [**home**](doc/ProfileControllerApi.md#home) | **GET** / | 
-[*ProfileControllerApi*](doc/ProfileControllerApi.md) | [**profile**](doc/ProfileControllerApi.md#profile) | **GET** /profile | 
-[*SsoSessionControllerApi*](doc/SsoSessionControllerApi.md) | [**ssoDetails**](doc/SsoSessionControllerApi.md#ssodetails) | **GET** /sso-details | 
+[*GoogleAuthControllerApi*](doc/GoogleAuthControllerApi.md) | [**googleLogin**](doc/GoogleAuthControllerApi.md#googlelogin) | **POST** /api/auth/google | 
 
 
 ## Documentation For Models
 
+ - [GoogleLoginRequest](doc/GoogleLoginRequest.md)
 
 
 ## Documentation For Authorization

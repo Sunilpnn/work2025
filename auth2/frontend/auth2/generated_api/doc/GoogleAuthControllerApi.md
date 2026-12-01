@@ -9,11 +9,11 @@ All URIs are relative to *http://localhost:8080*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
-[**authenticateWithGoogle**](GoogleAuthControllerApi.md#authenticatewithgoogle) | **POST** /api/auth/google | 
+[**googleLogin**](GoogleAuthControllerApi.md#googlelogin) | **POST** /api/auth/google | 
 
 
-# **authenticateWithGoogle**
-> JsonObject authenticateWithGoogle(requestBody)
+# **googleLogin**
+> JsonObject googleLogin(googleLoginRequest)
 
 
 
@@ -22,13 +22,13 @@ Method | HTTP request | Description
 import 'package:openapi/api.dart';
 
 final api = Openapi().getGoogleAuthControllerApi();
-final BuiltMap<String, String> requestBody = ; // BuiltMap<String, String> | 
+final GoogleLoginRequest googleLoginRequest = ; // GoogleLoginRequest | 
 
 try {
-    final response = api.authenticateWithGoogle(requestBody);
+    final response = api.googleLogin(googleLoginRequest);
     print(response);
 } on DioException catch (e) {
-    print('Exception when calling GoogleAuthControllerApi->authenticateWithGoogle: $e\n');
+    print('Exception when calling GoogleAuthControllerApi->googleLogin: $e\n');
 }
 ```
 
@@ -36,7 +36,7 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **requestBody** | [**BuiltMap&lt;String, String&gt;**](String.md)|  | 
+ **googleLoginRequest** | [**GoogleLoginRequest**](GoogleLoginRequest.md)|  | [optional] 
 
 ### Return type
 

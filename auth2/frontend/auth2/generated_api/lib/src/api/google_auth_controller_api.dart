@@ -8,8 +8,8 @@ import 'package:built_value/json_object.dart';
 import 'package:built_value/serializer.dart';
 import 'package:dio/dio.dart';
 
-import 'package:built_collection/built_collection.dart';
 import 'package:built_value/json_object.dart';
+import 'package:openapi/src/model/google_login_request.dart';
 
 class GoogleAuthControllerApi {
 
@@ -19,11 +19,11 @@ class GoogleAuthControllerApi {
 
   const GoogleAuthControllerApi(this._dio, this._serializers);
 
-  /// authenticateWithGoogle
+  /// googleLogin
   /// 
   ///
   /// Parameters:
-  /// * [requestBody] 
+  /// * [googleLoginRequest] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -33,8 +33,8 @@ class GoogleAuthControllerApi {
   ///
   /// Returns a [Future] containing a [Response] with a [JsonObject] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<JsonObject>> authenticateWithGoogle({ 
-    required BuiltMap<String, String> requestBody,
+  Future<Response<JsonObject>> googleLogin({ 
+    GoogleLoginRequest? googleLoginRequest,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -59,8 +59,8 @@ class GoogleAuthControllerApi {
     dynamic _bodyData;
 
     try {
-      const _type = FullType(BuiltMap, [FullType(String), FullType(String)]);
-      _bodyData = _serializers.serialize(requestBody, specifiedType: _type);
+      const _type = FullType(GoogleLoginRequest);
+      _bodyData = googleLoginRequest == null ? null : _serializers.serialize(googleLoginRequest, specifiedType: _type);
 
     } catch(error, stackTrace) {
       throw DioException(

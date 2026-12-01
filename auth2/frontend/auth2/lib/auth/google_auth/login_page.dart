@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_web/web_only.dart' as web;
 
+import '../../auth/google_auth/google_auth_api_client.dart';
 import '../../auth/google_auth/google_auth_model.dart';
 import '../../auth/google_auth/google_auth_service.dart';
 
@@ -16,7 +17,11 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final GoogleAuthService googleAuth = GoogleAuthService();
+  final GoogleAuthService googleAuth = GoogleAuthService(
+    apiClient: GoogleAuthApiClient(
+      baseUrl: 'http://localhost:8080',
+    ),
+  );
 
   StreamSubscription<GoogleSignInAuthenticationEvent>? _authSubscription;
 
@@ -38,20 +43,35 @@ class _LoginPageState extends State<LoginPage> {
       if (kIsWeb && _authSubscription == null) {
         _authSubscription = googleAuth.authenticationEvents.listen(
           (event) async {
+            debugPrint('Auth event received: ${event.runtimeType}');
+
             if (event is GoogleSignInAuthenticationEventSignIn) {
+              final GoogleSignInAccount account = event.user;
+              final String? idToken = account.authentication.idToken;
+
+              debugPrint('Signed-in user email: ${account.email}');
+              debugPrint('ID token present: ${idToken != null && idToken.isNotEmpty}');
+
               if (isSyncingBackend) return;
 
               FocusManager.instance.primaryFocus?.unfocus();
 
-              try {
-                final user = googleAuth.accountToModel(event.user);
-                await handleLogin(user, account: event.user);
-              } catch (e) {
-                debugPrint('Google user error: $e');
-              }
+              final GoogleAuthModel userModel = GoogleAuthModel(
+                id: account.id,
+                email: account.email,
+                name: account.displayName ?? '',
+                photoUrl: account.photoUrl,
+                idToken: idToken,
+              );
+
+              await handleLogin(
+                userModel,
+                account: account,
+                idToken: idToken,
+              );
             }
           },
-          onError: (error) {
+          onError: (Object error) {
             debugPrint('Google authentication error: $error');
           },
         );
@@ -89,7 +109,7 @@ class _LoginPageState extends State<LoginPage> {
       final GoogleAuthModel? user = await googleAuth.signIn();
 
       if (user != null) {
-        await handleLogin(user);
+        await handleLogin(user, idToken: user.idToken);
       }
     } catch (e) {
       debugPrint('Google Login Error: $e');
@@ -105,6 +125,7 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> handleLogin(
     GoogleAuthModel user, {
     GoogleSignInAccount? account,
+    String? idToken,
   }) async {
     if (isSyncingBackend) return;
 
@@ -120,10 +141,33 @@ class _LoginPageState extends State<LoginPage> {
       debugPrint('Email: ${user.email}');
       debugPrint('Google ID: ${user.id}');
 
-      if (account != null) {
-        await googleAuth.syncAccountWithBackend(account);
+      final String? tokenToSend =
+          (idToken != null && idToken.isNotEmpty) ? idToken : user.idToken;
+
+      if (tokenToSend != null && tokenToSend.isNotEmpty) {
+        try {
+          await googleAuth.syncIdToken(tokenToSend);
+        } catch (e) {
+          debugPrint('Backend sync error in UI: $e');
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Backend login failed: $e')),
+          );
+          return;
+        }
+      } else if (account != null) {
+        try {
+          await googleAuth.syncAccountWithBackend(account);
+        } catch (e) {
+          debugPrint('Backend sync error in UI: $e');
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Backend login failed: $e')),
+          );
+          return;
+        }
       } else {
-        debugPrint('No GoogleSignInAccount passed to backend sync');
+        debugPrint('No ID token or GoogleSignInAccount available for backend sync');
       }
 
       if (!mounted) return;

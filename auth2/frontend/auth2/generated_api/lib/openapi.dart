@@ -11,7 +11,6 @@ export 'package:openapi/src/serializers.dart';
 export 'package:openapi/src/model/date.dart';
 
 export 'package:openapi/src/api/google_auth_controller_api.dart';
-export 'package:openapi/src/api/profile_controller_api.dart';
-export 'package:openapi/src/api/sso_session_controller_api.dart';
 
+export 'package:openapi/src/model/google_login_request.dart';
 

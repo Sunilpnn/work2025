@@ -1,58 +1,68 @@
 package com.example.auth2.controller;
 
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
-import com.google.api.client.http.javanet.NetHttpTransport;
-import com.google.api.client.json.gson.GsonFactory;
-import jakarta.annotation.PostConstruct;
-import org.springframework.beans.factory.annotation.Value;
+import com.example.auth2.dto.AuthResponse;
+import com.example.auth2.dto.GoogleLoginRequest;
+import com.example.auth2.service.GoogleAuthService;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Collections;
-import java.util.Map;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 
 @RestController
 @RequestMapping("/api/auth")
 
 public class GoogleAuthController {
 
-    @Value("${app.google.client-id}")
-    private String googleClientId;
+    private final GoogleAuthService googleAuthService;
 
-    private GoogleIdTokenVerifier verifier;
-
-    @PostConstruct
-    public void initVerifier() {
-        this.verifier = new GoogleIdTokenVerifier.Builder(
-                new NetHttpTransport(), GsonFactory.getDefaultInstance())
-                .setAudience(Collections.singletonList(googleClientId))
-                .build();
+    public GoogleAuthController(GoogleAuthService googleAuthService) {
+        this.googleAuthService = googleAuthService;
     }
 
     @PostMapping("/google")
-    public ResponseEntity<?> authenticateWithGoogle(@RequestBody Map<String, String> body) throws Exception {
-        String idTokenString = body.get("idToken");
-        if (idTokenString == null || idTokenString.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Missing idToken"));
-        }
+    public ResponseEntity<?> googleLogin(
+            @RequestBody(required = false) GoogleLoginRequest request) {
 
-        GoogleIdToken idToken = verifier.verify(idTokenString);
-        if (idToken == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid Google ID token"));
-        }
+        try {
 
-        GoogleIdToken.Payload payload = idToken.getPayload();
-        if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Google email not verified"));
-        }
+            // Validate incoming request
+            if (request == null ||
+                    request.getIdToken() == null ||
+                    request.getIdToken().isBlank()) {
 
-        // TODO: Establish the same session/token your SsoSessionController / ProfileController expects
-        return ResponseEntity.ok(Map.of(
-                "sub", payload.getSubject(),
-                "email", payload.getEmail(),
-                "name", payload.get("name") != null ? payload.get("name") : ""
-        ));
+                return ResponseEntity
+                        .badRequest()
+                        .body("Google ID token is required");
+            }
+
+            // Authenticate using Google ID token
+            AuthResponse response =
+                    googleAuthService.loginWithGoogle(
+                            request.getIdToken()
+                    );
+
+            return ResponseEntity.ok(response);
+
+        } catch (IllegalArgumentException e) {
+
+            return ResponseEntity
+                    .status(HttpStatus.UNAUTHORIZED)
+                    .body("Invalid Google ID token");
+
+        } catch (GeneralSecurityException | IOException e) {
+
+            return ResponseEntity
+                    .status(HttpStatus.UNAUTHORIZED)
+                    .body("Google token verification failed");
+
+        } catch (Exception e) {
+
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Authentication failed");
+        }
     }
 }
