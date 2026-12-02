@@ -81,6 +81,15 @@ class GoogleAuthService {
   // 4. SYNCHRONIZE GOOGLE ACCOUNT / ID TOKEN WITH SPRING BOOT
   // --------------------------------------------------
 
+  Future<void> syncIdTokenIfPresent(String? idToken) async {
+    if (idToken == null || idToken.trim().isEmpty) {
+      debugPrint('Cannot sync with backend: idToken is null or empty');
+      return;
+    }
+
+    await syncIdToken(idToken.trim());
+  }
+
   Future<void> syncAccountWithBackend(
     GoogleSignInAccount account, {
     String? idToken,
@@ -102,6 +111,10 @@ class GoogleAuthService {
     try {
       if (idToken.isEmpty) {
         throw Exception('Google ID Token is empty');
+      }
+      
+      if(!idToken.isEmpty){
+        debugPrint('id found: hey sunil');
       }
 
       debugPrint('Sending Google authentication to backend...');
@@ -187,7 +200,7 @@ class GoogleAuthService {
       final GoogleSignInAccount account = await _googleSignIn.authenticate();
       final GoogleAuthModel user = accountToModel(account);
 
-      debugPrint('Google Login Successful');
+      debugPrint('Google Login Successful im auth service');
       debugPrint('Name: ${user.name}');
       debugPrint('Email: ${user.email}');
 
@@ -208,7 +221,7 @@ class GoogleAuthService {
     try {
       await initialize();
       await _googleSignIn.signOut();
-      debugPrint('Google Sign-Out Successful');
+      debugPrint('Google Sign-Out Successful sunil sunil sunil; saunils sunil {google auth service} ');
     } catch (e) {
       debugPrint('Google Sign-Out Error: $e');
       rethrow;

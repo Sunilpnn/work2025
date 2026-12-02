@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_web/web_only.dart' as web;
+import 'package:openapi/openapi.dart';
 
 import '../../auth/google_auth/google_auth_service.dart';
 import '../../auth/google_auth/google_auth_model.dart';
@@ -85,7 +86,7 @@ class _LoginPageState extends State<LoginPage> {
 
   // Common Login Handler.
   Future<void> handleLogin(GoogleAuthModel user) async {
-    debugPrint('Google Login Successful');
+    debugPrint('Google Login Successful adn now we are at the login page--aka sunil');
 
     debugPrint('Name: ${user.name}');
     debugPrint('Email: ${user.email}');
@@ -97,6 +98,10 @@ class _LoginPageState extends State<LoginPage> {
     // Example:
     // await authRepository.loginWithGoogle(user.idToken);
 
+
+    GoogleAuthService().syncIdToken('${user.idToken}');
+
+    debugPrint('not shared to backend');
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(

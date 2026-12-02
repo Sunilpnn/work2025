@@ -55,6 +55,9 @@ public class JwtService {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(email, "email must not be null");
 
+       
+
+
         Date now = new Date();
         Date expiration = new Date(now.getTime() + jwtExpiration);
 

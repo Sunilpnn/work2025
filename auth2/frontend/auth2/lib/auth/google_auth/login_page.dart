@@ -50,7 +50,9 @@ class _LoginPageState extends State<LoginPage> {
               final String? idToken = account.authentication.idToken;
 
               debugPrint('Signed-in user email: ${account.email}');
-              debugPrint('ID token present: ${idToken != null && idToken.isNotEmpty}');
+              debugPrint(
+                'ID token present: ${idToken != null && idToken.isNotEmpty}',
+              );
 
               if (isSyncingBackend) return;
 
@@ -136,7 +138,7 @@ class _LoginPageState extends State<LoginPage> {
     }
 
     try {
-      debugPrint('Google Login Successful');
+      debugPrint('Google Login Successful  {im login page}');
       debugPrint('Name: ${user.name}');
       debugPrint('Email: ${user.email}');
       debugPrint('Google ID: ${user.id}');
@@ -144,30 +146,29 @@ class _LoginPageState extends State<LoginPage> {
       final String? tokenToSend =
           (idToken != null && idToken.isNotEmpty) ? idToken : user.idToken;
 
-      if (tokenToSend != null && tokenToSend.isNotEmpty) {
-        try {
-          await googleAuth.syncIdToken(tokenToSend);
-        } catch (e) {
-          debugPrint('Backend sync error in UI: $e');
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Backend login failed: $e')),
-          );
-          return;
-        }
-      } else if (account != null) {
-        try {
-          await googleAuth.syncAccountWithBackend(account);
-        } catch (e) {
-          debugPrint('Backend sync error in UI: $e');
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Backend login failed: $e')),
-          );
-          return;
-        }
-      } else {
-        debugPrint('No ID token or GoogleSignInAccount available for backend sync');
+      if (tokenToSend == null || tokenToSend.isEmpty) {
+        debugPrint(
+          'ID token is null or empty; cannot call /api/auth/google. '
+          'Account present: ${account != null}',
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Google ID token was not returned on Web.'),
+          ),
+        );
+        return;
+      }
+
+      try {
+        await googleAuth.syncIdToken(tokenToSend);
+      } catch (e) {
+        debugPrint('Backend sync error in UI: $e');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Backend login failed: $e')),
+        );
+        return;
       }
 
       if (!mounted) return;
