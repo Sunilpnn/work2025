@@ -1,16 +1,15 @@
 package com.example.auth2.service;
 
+import com.example.auth2.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
-import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Objects;
+import javax.crypto.SecretKey;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 
 @Service
 public class JwtService {
@@ -49,14 +48,11 @@ public class JwtService {
         this.googleClientId = googleClientId;
     }
 
-    // Generate JWT token
+    // Generate JWT token from user ID and email
     public String generateToken(Long userId, String email) {
 
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(email, "email must not be null");
-
-       
-
 
         Date now = new Date();
         Date expiration = new Date(now.getTime() + jwtExpiration);
@@ -66,6 +62,31 @@ public class JwtService {
                 .claim("email", email)
                 .issuedAt(now)
                 .expiration(expiration)
+                .signWith(signingKey)
+                .compact();
+    }
+
+    // Generate JWT token from User entity including auth provider claim
+    public String generateToken(User user) {
+
+        Objects.requireNonNull(user, "user must not be null");
+        Objects.requireNonNull(user.getId(), "userId must not be null");
+        Objects.requireNonNull(user.getEmail(), "email must not be null");
+
+        Date now = new Date();
+        Date expiration = new Date(now.getTime() + jwtExpiration);
+
+        var builder = Jwts.builder()
+                .subject(user.getId().toString())
+                .claim("email", user.getEmail())
+                .issuedAt(now)
+                .expiration(expiration);
+
+        if (user.getAuthProvider() != null) {
+            builder.claim("provider", user.getAuthProvider().name());
+        }
+
+        return builder
                 .signWith(signingKey)
                 .compact();
     }
@@ -97,6 +118,12 @@ public class JwtService {
     public String extractEmail(String token) {
 
         return parseClaims(token).get("email", String.class);
+    }
+
+    // Extract auth provider ("LOCAL" or "GOOGLE") if present
+    public String extractProvider(String token) {
+
+        return parseClaims(token).get("provider", String.class);
     }
 
     // Configured Google OAuth client ID from application.properties

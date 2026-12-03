@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'screens/login/login_page.dart';
+import 'auth/google_auth/login_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
